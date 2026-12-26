@@ -4,7 +4,7 @@
 #!homepage=https://github.com/kqdmaomao/loon-personal/tree/plugins
 
 [Script]
-http-response ^https?:\/\/interface\d*\.music\.163\.com\/(?:xeapi\/(?:song\/enhance\/privilege|v3\/song\/detail|vipauth\/app\/interests\/auth\/query|v1\/user\/detail)|api(?:\/v3)?\/song\/detail|eapi\/link\/scene\/show\/resource\/scene-code\/player) script-path=https://gist.githubusercontent.com/kqdmaomao/62b49311883e26bd15efe96aef4e930b/raw, requires-body=true, binary-body-mode=true, tag=网易云本地VIP, enable=true
+http-response ^https?:\/\/interface\d*\.music\.163\.com\/(?:xeapi\/(?:song\/enhance\/privilege|v3\/song\/detail|vipauth\/app\/interests\/auth\/query|v1\/user\/detail)|api(?:\/v3)?\/song\/detail|eapi\/link\/scene\/show\/resource\/scene-code\/player) script-path=https://gist.githubusercontent.com/kqdmaomao/62b49311883e26bd15efe96aef4e930b/raw/ncm_vip.js, requires-body=true, binary-body-mode=true, tag=网易云本地VIP, enable=true
 http-response ^https?:\/\/interface\d*\.music\.163\.com\/(?:x?eapi|api)\/song\/enhance\/player\/url script-path=https://raw.githubusercontent.com/kqdmaomao/loon-personal/plugins/ncm_wy.js, requires-body=true, binary-body-mode=true, timeout=30, tag=网易云音源替换, enable=true
 
 [Mitm]
