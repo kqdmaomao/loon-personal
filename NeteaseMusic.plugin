@@ -1,11 +1,29 @@
 #!name=网易云音乐增强
-#!desc=本地 VIP（去非 VIP 提示）+ 播放音源替换（洛雪 wy 源）。自用。
-#!author=kqdmaomao
+#!desc=网易云音乐增强：拦截开屏/信息流/评论区/语音页/云贝等广告接口并屏蔽广告素材 CDN，配合推荐页去广告、本地 SVIP、播放音源替换脚本使用。音质在插件设置里选。
+#!author=WorkBuddy
 #!homepage=https://github.com/kqdmaomao/loon-personal/tree/plugins
+#!category=音乐增强
+
+[Argument]
+quality = select,"无损","标准","极高","高解析度无损","高清臻音","臻音全景声","沉浸环绕声","超清母带",type=string,tag=音质,desc=播放音源替换的音质档位（wy 音源无该档位时自动降级）
+
+[Rule]
+DOMAIN,iadmusicmat.music.126.net,REJECT
+DOMAIN,iadmusicmatvideo.music.126.net,REJECT
+DOMAIN,iadmatapk.nosdn.127.net,REJECT
+DOMAIN,iadmat.nosdn.127.net,REJECT
+
+[Rewrite]
+^https?://interface3\.music\.163\.com/xeapi/ad(/|$|\?) - reject-dict
+^https?://interface3\.music\.163\.com/eapi/ad(/|$|\?) - reject-dict
+^https?://interface3\.music\.163\.com/xeapi/voice/play/page/ad/info - reject-dict
+^https?://interface3\.music\.163\.com/xeapi/social/event/bff/ad/resources - reject-dict
+^https?://interface3\.music\.163\.com/xeapi/comment/feed/inserted/resources/combined - reject-dict
 
 [Script]
-http-response ^https?:\/\/interface\d*\.music\.163\.com\/(?:xeapi\/(?:song\/enhance\/privilege|v3\/song\/detail|vipauth\/app\/interests\/auth\/query|v1\/user\/detail)|api(?:\/v3)?\/song\/detail|eapi\/link\/scene\/show\/resource\/scene-code\/player) script-path=https://gist.githubusercontent.com/kqdmaomao/62b49311883e26bd15efe96aef4e930b/raw/ncm_vip.js, requires-body=true, binary-body-mode=true, tag=网易云本地VIP, enable=true
-http-response ^https?:\/\/interface\d*\.music\.163\.com\/(?:x?eapi|api)\/song\/enhance\/player\/url script-path=https://raw.githubusercontent.com/kqdmaomao/loon-personal/plugins/ncm_wy.js, requires-body=true, binary-body-mode=true, timeout=30, tag=网易云音源替换, enable=true
+response if ${url} ~= /^https?:\/\/interface3\.music\.163\.com\/(xeapi|eapi)\/song\/enhance\/(player|download)\/url/i then script("https://raw.githubusercontent.com/kqdmaomao/loon-personal/plugins/ncm_wy.js", {${quality}}) with tag="网易云音源替换", timeout=30, requires_body=true, binary_body_mode=true
+response if ${url} ~= /^https?:\/\/interface3\.music\.163\.com\/(xeapi\/song\/enhance\/privilege|xeapi\/(v3|v1)\/song\/detail|api\/(v3\/)?song\/detail|eapi\/link\/scene\/show\/resource\/scene-code\/player|xeapi\/vipauth\/app\/(interests\/auth\/query|auth\/query)|xeapi\/v1\/user\/(detail|info)|eapi\/music-vip-membership\/client\/vip\/info|xeapi\/music-vip-membership\/cashier\/info|xeapi\/privilege\/song\/charge\/info|xeapi\/user\/page\/pretend\/info|xeapi\/usertool\/sound\/queryAllSound)/i then script("https://raw.githubusercontent.com/kqdmaomao/loon-personal/plugins/ncm_vip.js") with tag="网易云本地VIP", timeout=30, requires_body=true, binary_body_mode=true
+response if ${url} ~= /^https?:\/\/interface3\.music\.163\.com\/eapi\/link\/page\/rcmd\/resource\/show/i then script("https://raw.githubusercontent.com/kqdmaomao/loon-personal/plugins/ncm_rcmd.js") with tag="网易云推荐页去广告", timeout=30, requires_body=true, binary_body_mode=true
 
-[Mitm]
-hostname = %APPEND% interface.music.163.com, interface3.music.163.com
+[MITM]
+hostname = %APPEND% interface3.music.163.com
