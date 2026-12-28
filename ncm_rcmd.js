@@ -92,7 +92,7 @@ function processBody(d) {
         // 整个 banner 区块都是广告时，直接把区块摘掉，避免页面留空白
         if (before > 0 && nd.banners.length === 0) { data.blocks.splice(i, 1); continue; }
       }
-      if (strip(b)) changed = true;
+      // 下面 strip(data) 会完整递归整棵 JSON 树，这里不再对每个 block 重复遍历
     }
   }
   if (strip(data)) changed = true;

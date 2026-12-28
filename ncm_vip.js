@@ -8,9 +8,12 @@
 //   6. /xeapi/vipauth/app/auth/query          —— 权益鉴权总查询（音质/音效资源位）全部改为可用
 //   7. /xeapi/privilege/song/charge/info      —— 歌曲各档位收费信息全部改为免费
 //   8. /xeapi/v1/user/info                    —— viptype / expiretime 改为黑胶 VIP
-//   9. /eapi/music-vip-membership/client/vip/info、/xeapi/music-vip-membership/cashier/info —— 会员状态改为已开通（含 SVIP redplus）
+//   9. /eapi/music-vip-membership/client/vip/info、/xeapi/music-vip-membership/cashier/info —— 会员状态改为已开通（黑胶VIP + 黑胶SVIP redplus，补齐 userVipStatus，所有套餐 vipCode/expireTime/vipLevel 都改写）
 //  10. /xeapi/user/page/pretend/info          —— vip 改为 true
 //  11. /xeapi/usertool/sound/queryAllSound    —— 音效权益 vipAuthRespItem 改为可用
+//  12. 我的页营销文案改为已开通 SVIP 的样式：
+//      /xeapi/vipnewcenter/app/resource/newaccountpage、/xeapi/vipnewcenter/app/resource/common/list、
+//      /xeapi/resniche/mypage/price、/eapi/delivery/batch-deliver 等（把「¥3.8续费 / 开通 / 已失效 / 限时福利」等文案替换成 SVIP 尊享文案）
 // 响应体可能是 AES-128-ECB(gzip) 加密或明文 JSON，按原格式回写。
 var KEY_STR = "e82ckenh8dichen8";
 
@@ -178,7 +181,9 @@ function patchUserDetail(json) {
 }
 
 
-function futureTs() { return Date.now() + 365 * 86400000; }
+// 会员到期时间统一写成 2088-12-31 23:59:59（+08:00），不要按当前时间 +1 年
+var VIP_EXPIRE_TS = 3755347199000;
+function futureTs() { return VIP_EXPIRE_TS; }
 
 // 权益鉴权总查询（换音质/音效弹「开通VIP/SVIP」主要来源）：全部改为可用
 function patchAuthQuery(json) {
@@ -218,40 +223,66 @@ function patchChargeInfo(json) {
 // /xeapi/v1/user/info：viptype=0 非VIP → 11 黑胶VIP
 function patchUserInfo(json) {
   var changed = false;
+  var fut = futureTs();
   if (json.viptype !== 11) { json.viptype = 11; changed = true; }
-  if (!json.expiretime || json.expiretime < Date.now()) { json.expiretime = futureTs(); changed = true; }
+  if (!json.expiretime || json.expiretime < Date.now()) { json.expiretime = fut; changed = true; }
+  if ("backupExpireTime" in json && (!json.backupExpireTime || json.backupExpireTime < Date.now())) { json.backupExpireTime = fut; changed = true; }
+  return changed;
+}
+
+// 单个套餐对象：vipCode 为 0 时补上正确编码，到期时间/等级不足时拉满
+function ensureVipPkg(o, code, level) {
+  if (!o || typeof o !== "object") return false;
+  var changed = false;
+  var fut = futureTs();
+  if (!o.vipCode && code) { o.vipCode = code; changed = true; }
+  if (!o.expireTime || o.expireTime < Date.now()) { o.expireTime = fut; changed = true; }
+  if ((Number(o.vipLevel) || 0) < level) { o.vipLevel = level; changed = true; }
+  return changed;
+}
+
+function ensureVipStatusList(arr) {
+  var changed = false;
+  if (!Array.isArray(arr)) return false;
+  if (arr.indexOf(10) < 0) { arr.push(10); changed = true; }
+  if (arr.indexOf(15) < 0) { arr.push(15); changed = true; }
   return changed;
 }
 
 // /eapi/music-vip-membership/client/vip/info：客户端 VIP 状态
+// 该接口对没有 SVIP 的账号根本不返回 redplus / userVipStatus，客户端会判定为非 SVIP / 非会员，
+// 所以这里要主动补齐 redplus（vipCode 300）与 userVipStatus [10,15]
 function patchClientVipInfo(json) {
   var d = json && json.data;
   if (!d || typeof d !== "object") return false;
   var changed = false;
-  var fut = futureTs();
-  ["musicPackage", "associator", "voiceBookVip", "redplus"].forEach(function (k) {
-    var o = d[k];
-    if (!o || typeof o !== "object") return;
-    if (!o.expireTime || o.expireTime < Date.now()) { o.expireTime = fut; changed = true; }
-    if (k === "redplus" && (o.vipLevel || 0) < 1) { o.vipLevel = 1; changed = true; }
-  });
-  if (Array.isArray(d.userVipStatus) && d.userVipStatus.indexOf(15) < 0) { d.userVipStatus.push(15); changed = true; }
+  if (ensureVipPkg(d.musicPackage, 220, 5)) changed = true;
+  if (ensureVipPkg(d.associator, 100, 5)) changed = true;
+  if (!d.redplus || typeof d.redplus !== "object") {
+    d.redplus = { vipCode: 300, expireTime: futureTs(), iconUrl: null, dynamicIconUrl: null, vipLevel: 5, isSign: false, isSignDeduct: false, isSignIap: false, isSignIapDeduct: false };
+    changed = true;
+  } else if (ensureVipPkg(d.redplus, 300, 5)) changed = true;
+  if (!Array.isArray(d.userVipStatus)) { d.userVipStatus = [10, 15]; changed = true; }
+  else if (ensureVipStatusList(d.userVipStatus)) changed = true;
+  if ((Number(d.redVipLevel) || 0) < 5) { d.redVipLevel = 5; changed = true; }
   return changed;
 }
 
 // /xeapi/music-vip-membership/cashier/info：账号 VIP 类型 + SVIP(redplus)
+// 过期账号这里 musicPackage / associator / redplus 全部是 vipCode 0 / expireTime 0 / vipLevel 0，
+// 「边听边存 → 会员专属曲库歌曲」等开关就是靠这个接口校验会员，所以每个套餐都要改写
 function patchCashierInfo(json) {
   var d = json && json.data;
   if (!d || typeof d !== "object") return false;
   var changed = false;
-  var fut = futureTs();
-  if (d.vip && typeof d.vip === "object") {
-    var rp = d.vip.redplus;
-    if (rp && typeof rp === "object") {
-      if (!rp.expireTime || rp.expireTime < Date.now()) { rp.expireTime = fut; changed = true; }
-      if ((rp.vipLevel || 0) < 1) { rp.vipLevel = 1; changed = true; }
-    }
-    if (Array.isArray(d.vip.userVipStatus) && d.vip.userVipStatus.indexOf(15) < 0) { d.vip.userVipStatus.push(15); changed = true; }
+  var v = d.vip;
+  if (v && typeof v === "object") {
+    if (ensureVipPkg(v.musicPackage, 220, 5)) changed = true;
+    if (ensureVipPkg(v.associator, 100, 5)) changed = true;
+    if (ensureVipPkg(v.redplus, 300, 5)) changed = true;
+    if ((Number(v.redVipLevel) || 0) < 5) { v.redVipLevel = 5; changed = true; }
+    if (!Array.isArray(v.userVipStatus)) { v.userVipStatus = [10, 15]; changed = true; }
+    else if (ensureVipStatusList(v.userVipStatus)) changed = true;
   }
   var u = d.user;
   if (u && typeof u === "object") {
@@ -286,8 +317,163 @@ function patchSoundList(json) {
   return changed;
 }
 
+// ---------- 我的页营销文案 → 已开通 SVIP 的样式 ----------
+var SVIP_AD_TITLE = "黑胶SVIP 尊享中";
+var SVIP_AD_SUBTITLE = "已解锁 20+ 项 SVIP 专属特权";
+var SVIP_AD_BUTTON = "SVIP 会员中心";
+var SVIP_AD_GUIDE_TITLE = "黑胶SVIP 专属权益已全部解锁";
+var SVIP_AD_GUIDE_BUTTON = "查看";
+var SVIP_CAROUSELS = ["黑胶SVIP 已开通", "尊享 20+ 项 SVIP 专属特权", "Hi-Res 无损音质 | 多终端畅听", "百张付费专辑免费听", "会员书库畅听 | 杜比全景声"];
+
+function isAdText(s) {
+  if (typeof s !== "string") return false;
+  if (!s || s.length > 60) return false;
+  if (/https?:\/\/|orpheus:\/\//.test(s)) return false;
+  return /¥|续费|开通|已失效|回归|限时福利|立抢|打卡|VIP期待|试听/.test(s);
+}
+
+// 递归替换营销对象里的 title / subTitle / buttonText / buttonTitle（只动命中营销特征的文案，跳过 URL 与 logContext）
+function patchAdObject(o, depth) {
+  if (!o || typeof o !== "object" || depth > 5) return false;
+  var changed = false;
+  if (Array.isArray(o)) {
+    for (var i = 0; i < o.length; i++) {
+      var el = o[i];
+      if (el && typeof el === "object") { if (patchAdObject(el, depth + 1)) changed = true; }
+    }
+    return changed;
+  }
+  if (typeof o.title === "string" && isAdText(o.title)) {
+    var guide = /限时|福利|享会员|立抢/.test(o.title);
+    var nt = guide ? SVIP_AD_GUIDE_TITLE : SVIP_AD_TITLE;
+    if (o.title !== nt) { o.title = nt; changed = true; }
+    if (typeof o.subTitle === "string" && o.subTitle !== SVIP_AD_SUBTITLE) { o.subTitle = SVIP_AD_SUBTITLE; changed = true; }
+    if (typeof o.buttonText === "string") {
+      var nb = guide ? SVIP_AD_GUIDE_BUTTON : SVIP_AD_BUTTON;
+      if (o.buttonText !== nb) { o.buttonText = nb; changed = true; }
+    }
+  } else {
+    if (typeof o.subTitle === "string" && isAdText(o.subTitle) && o.subTitle !== SVIP_AD_SUBTITLE) { o.subTitle = SVIP_AD_SUBTITLE; changed = true; }
+    if (typeof o.buttonText === "string" && isAdText(o.buttonText) && o.buttonText !== SVIP_AD_BUTTON) { o.buttonText = SVIP_AD_BUTTON; changed = true; }
+    if (typeof o.buttonTitle === "string" && isAdText(o.buttonTitle) && o.buttonTitle !== SVIP_AD_BUTTON) { o.buttonTitle = SVIP_AD_BUTTON; changed = true; }
+    if (typeof o.text === "string" && isAdText(o.text)) {
+      var ntx = /¥|开通|续费/.test(o.text) ? SVIP_AD_BUTTON : o.text;
+      if (ntx !== o.text) { o.text = ntx; changed = true; }
+    }
+  }
+  // 播放页试听浮层（batch-deliver 12/13/18/39 等资源位）：leftText / rightText
+  if (typeof o.leftText === "string" && isAdText(o.leftText)) {
+    var nl = /试听/.test(o.leftText) ? (/[，,]$/.test(o.leftText) ? "黑胶SVIP，" : "黑胶SVIP") : o.leftText;
+    if (nl !== o.leftText) { o.leftText = nl; changed = true; }
+  }
+  if (typeof o.rightText === "string" && isAdText(o.rightText)) {
+    var nr = /¥|畅听整月/.test(o.rightText) ? "尊享无损音质" : (/完整版/.test(o.rightText) ? "尊享完整版" : "已全部解锁");
+    if (o.rightText !== nr) { o.rightText = nr; changed = true; }
+  }
+  for (var k in o) {
+    if (!Object.prototype.hasOwnProperty.call(o, k)) continue;
+    if (k === "logContext" || k === "url" || k === "jumpUrl" || k === "buttonJumpUrl" || k === "imgUrl" || k === "iconUrl" || k === "dynamicIconUrl") continue;
+    var v = o[k];
+    if (v && typeof v === "object") { if (patchAdObject(v, depth + 1)) changed = true; }
+  }
+  return changed;
+}
+
+// /xeapi/vipnewcenter/app/resource/newaccountpage：我的页会员卡片
+function patchNewAccountPage(json) {
+  var d = json && json.data;
+  if (!d || typeof d !== "object") return false;
+  var changed = false;
+  var st = d.subTitle;
+  if (st && typeof st === "object") {
+    var ok = Array.isArray(st.carousels) && st.carousels.length === SVIP_CAROUSELS.length;
+    if (ok) {
+      for (var i = 0; i < SVIP_CAROUSELS.length; i++) { if (st.carousels[i] !== SVIP_CAROUSELS[i]) { ok = false; break; } }
+    }
+    if (!ok) { st.carousels = SVIP_CAROUSELS.slice(); changed = true; }
+    if (st.hasRedot !== false) { st.hasRedot = false; changed = true; }
+  }
+  var bt = d.buttonTitle;
+  if (bt && typeof bt === "object") {
+    if (bt.title !== SVIP_AD_BUTTON) { bt.title = SVIP_AD_BUTTON; changed = true; }
+    var jurl = "orpheus://rnpage?component=rn-vip-center&mainProcessCompat=1&referer=account";
+    if (bt.jumpUrl !== jurl) { bt.jumpUrl = jurl; changed = true; }
+  }
+  return changed;
+}
+
+// /xeapi/vipnewcenter/app/resource/common/list：contentList 里是 JSON 字符串
+function patchCommonList(json) {
+  var d = json && json.data;
+  if (!d || !Array.isArray(d.contentList)) return false;
+  var changed = false;
+  for (var i = 0; i < d.contentList.length; i++) {
+    var raw = d.contentList[i];
+    if (typeof raw !== "string") continue;
+    try {
+      var obj = JSON.parse(raw);
+      if (!obj || typeof obj !== "object") continue;
+      var ch = false;
+      if (typeof obj.title === "string" && isAdText(obj.title)) { obj.title = "👑 黑胶SVIP 权益已全部解锁"; ch = true; }
+      if (typeof obj.buttonText === "string" && isAdText(obj.buttonText)) { obj.buttonText = "查看"; ch = true; }
+      if (ch) { d.contentList[i] = JSON.stringify(obj); changed = true; }
+    } catch (e) {}
+  }
+  return changed;
+}
+
+// /xeapi/resniche/mypage/price：我的页「¥4续费」价格标签
+function patchMypagePrice(json) {
+  var d = json && json.data;
+  if (!d || typeof d !== "object") return false;
+  var changed = false;
+  if (typeof d.text === "string" && isAdText(d.text)) {
+    if (d.text !== "黑胶SVIP 尊享中") { d.text = "黑胶SVIP 尊享中"; changed = true; }
+  }
+  if ("textHighlight" in d && d.textHighlight !== "") { d.textHighlight = ""; changed = true; }
+  return changed;
+}
+
+// /xeapi/resniche/mypage/vip/icon/info/get：我的页 VIP 图标位
+// 非会员时下发 nonVipButton.text="3.8元开通VIP"、abTestResultDto.priceText="¥3.8开通"
+function patchVipIconInfo(json) {
+  var d = json && json.data;
+  if (!d || typeof d !== "object") return false;
+  var changed = false;
+  var nb = d.nonVipButton;
+  if (nb && typeof nb === "object") {
+    if (nb.text !== SVIP_AD_BUTTON) { nb.text = SVIP_AD_BUTTON; changed = true; }
+    var jurl = "orpheus://rnpage?component=rn-vip-center&mainProcessCompat=1";
+    if (nb.jumpUrl !== jurl) { nb.jumpUrl = jurl; changed = true; }
+  }
+  var ab = d.abTestResultDto;
+  if (ab && typeof ab === "object" && typeof ab.priceText === "string") {
+    if (ab.priceText !== "SVIP 已开通") { ab.priceText = "SVIP 已开通"; changed = true; }
+  }
+  return changed;
+}
+
+// /xeapi/batch：聚合接口，子响应以 "/api/..." 为 key（如 /api/music-vip-membership/client/vip/info），
+// 逐个按子路径再走一遍 handle()，避免聚合包把未改写的原始会员信息带给 App
+function patchBatch(json) {
+  if (!json || typeof json !== "object") return false;
+  var changed = false;
+  var keys = Object.keys(json);
+  for (var i = 0; i < keys.length; i++) {
+    var k = keys[i];
+    if (k.charAt(0) !== "/") continue;
+    var sub = json[k];
+    if (!sub || typeof sub !== "object") continue;
+    if (handle(sub, k)) changed = true;
+  }
+  return changed;
+}
+
 function handle(json, url) {
   var changed = false;
+  if (/\/(xeapi|eapi|api)\/batch(\?|$)/.test(url)) {
+    if (patchBatch(json)) changed = true;
+  }
   if (/\/song\/enhance\/privilege/.test(url)) {
     if (patchPrivilegeList(json.data)) changed = true;
   }
@@ -331,6 +517,24 @@ function handle(json, url) {
   }
   if (/usertool\/sound\/queryAllSound/.test(url)) {
     if (patchSoundList(json)) changed = true;
+  }
+  if (/vipnewcenter\/app\/resource\/newaccountpage/.test(url)) {
+    if (patchNewAccountPage(json)) changed = true;
+  }
+  if (/vipnewcenter\/app\/resource\/common\/list/.test(url)) {
+    if (patchCommonList(json)) changed = true;
+  }
+  if (/resniche\/mypage\/price/.test(url)) {
+    if (patchMypagePrice(json)) changed = true;
+  }
+  if (/resniche\/mypage\/vip\/icon\/info\/get/.test(url)) {
+    if (patchVipIconInfo(json)) changed = true;
+  }
+  if (/delivery\/batch-deliver/.test(url)) {
+    if (patchAdObject(json.data || json, 0)) changed = true;
+  }
+  if (/vipnewcenter\/app\/mypage\/jumpvipcenter\/link|vipauth\/app\/memberlogo\/mypage\/query|resniche\/mypage\/vip\/icon\/info\/get|vipnewcenter\/app\/vip\/logo/.test(url)) {
+    if (patchAdObject(json.data || json, 0)) changed = true;
   }
   return changed;
 }

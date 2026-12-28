@@ -1,50 +1,107 @@
-// 网易云音乐 播放音源替换（仅使用洛雪音源 helloworld 的「网易云 wy」源）
-// 音源地址：https://gh-proxy.org/raw.githubusercontent.com/pdone/lx-music-source/main/helloworld/latest.js
-// 做法：拦截 player/url 响应（AES-128-ECB + gzip），把网易云返回的播放地址替换为 wy 源解析出的地址；
-//       wy 源解析失败时保留网易云原响应不动。只用了 wy 源，不涉及 QQ/酷我/咪咕等其它源。
-var SRC_URL = "https://gh-proxy.org/raw.githubusercontent.com/pdone/lx-music-source/main/helloworld/latest.js";
-var LX_CODE = "/*!\n * @name 𝖧౿ᥣᥣ𝗈 Ԝ𝗈𝗋ᥣᑯ\n * @author hello world\n * @version 260925\n * @description 每天都要开心哦,无论如何...\n * 1004342496←有bug就说(应该没有🤓)或者催更\n */\n\nconst ENABLE_CACHE = true;\nconst CACHE_TTL = 20 * 60 * 1000;\nconst TIMEOUT = 10000;\nconst RACE_APIS = false;\nconst CONFIG = {\n  kw: {\n    name: '酷我音乐',\n    apis: [\n      {\n        api: 'https://musicserver.haitangw.cc/v1/music/resolve-url',\n        idField: ['hash', 'songmid', 'rid', 'id'],\n        method: 'POST',\n        headers: {\n          'Content-Type': 'application/json',\n          'User-Agent': 'Mozilla/5.0'\n        },\n        body: { source: 'kw', rid: '{id}', level: '{quality}' },\n        urlField: ['data.url'],\n        quality: {\n          atmos: 'atmos',\n          atmos_plus: 'atmos_plus',\n          master: 'master'\n        }\n      },\n{\n  api: 'http://nmobi.kuwo.cn/mobi.s?f=web&user=0&source=kwplayerhd_ar_1.1.4.5_tianbao_T1A_qirui.apk&type=convert_url_with_sign&rid={id}&br={quality}',\n  idField: ['rid', 'hash', 'songId', 'id', 'songmid'],\n  urlField: ['data.url'],\n  quality: {\n    '128k': '128kmp3',\n    '320k': '320kmp3',\n    flac: '2000kflac',\n    flac24bit: '4000kflac',\n    hires: '4000kflac',\n    atmos: '20201kmflac',\n    atmos_plus: '20501kmflac',\n    master: '20900kmflac'\n  },\n  headers: {\n    'User-Agent': 'Mozilla/5.0 (Linux; Android) AppleWebKit/537.36'\n        }\n      }\n    ]\n  },\n  kg: {\n    name: '酷狗音乐',\n    apis: [\n      {\n        api: 'http://103.79.184.97/api/music/url?source=kg&songId={id}&quality={quality}&key=6C1F-53W0-GRKI-EVFG',\n        idField: ['hash', 'songmid', 'id', 'rid'],\n        headers: {\n          'User-Agent': 'Mozilla/5.0',\n          'X-Card-Key': '6C1F-53W0-GRKI-EVFG'\n        },\n        urlField: ['url', 'data.url'],\n        quality: {\n          '128k': '128k',\n          '320k': '320k',\n          flac: 'flac'\n        }\n      },\n      {\n        api: 'https://yy.zddyr.top/lx/api/?source=kg&quality={quality}&mainHash={id}',\n        idField: ['hash', 'songmid', 'id', 'rid'],\n        urlField: ['url'],\n        quality: {\n          '128k': '128k',\n          '320k': '320k',\n          flac: 'flac',\n          hires: 'hires'\n        },\n        before: (() => {\n          let deviceId = '', token = '', tokenTs = 0;\n          const SCRIPT = 'YYMusicSource', VER = 'v1.0.0';\n          return (params) => {\n            if (!deviceId) deviceId = 'lx-online-' + Math.random().toString(36).substring(2, 8) + Date.now().toString(36).slice(-4);\n            if (!token || Date.now() - tokenTs > 5 * 60 * 1000) {\n              const payload = { device_id: deviceId, ip: '0.0.0.0', timestamp: Math.floor(Date.now() / 1000), random: Math.random().toString(36).substring(2, 12) };\n              try {\n                if (globalThis.lx?.utils?.buffer?.from) {\n                  const buf = globalThis.lx.utils.buffer.from(JSON.stringify(payload), 'utf-8');\n                  token = globalThis.lx.utils.buffer.bufToString(buf, 'base64');\n                } else { token = btoa(unescape(encodeURIComponent(JSON.stringify(payload)))); }\n              } catch (e) { token = ''; }\n              tokenTs = Date.now();\n            }\n            params.headers = params.headers || {};\n            params.headers['X-Token'] = token;\n            params.headers['X-Client'] = `${SCRIPT}/${VER} (Android)`;\n            return params;\n          };\n        })()\n      },\n      {\n        api: 'https://musicserver.haitangw.cc/v1/music/resolve-url',\n        idField: ['hash', 'songmid', 'id', 'rid'],\n        method: 'POST',\n        headers: { 'Content-Type': 'application/json', 'User-Agent': 'Mozilla/5.0' },\n        body: { source: 'kg', rid: '{id}', level: '{quality}' },\n        urlField: ['data.url'],\n        quality: {\n          '128k': 'standard',\n          '320k': 'exhigh',\n          flac: 'lossless',\n          hires: 'hires',\n          atmos: 'atmos',\n          master: 'clear'\n        }\n      }\n    ]\n  },\n  tx: {\n    name: 'QQ音乐',\n    apis: [\n      {\n        api: 'http://103.79.184.97/api/music/url?source=tx&songId={id}&quality={quality}&key=6C1F-53W0-GRKI-EVFG',\n        idField: ['songmid', 'id', 'hash'],\n        headers: { 'User-Agent': 'Mozilla/5.0', 'X-Card-Key': '6C1F-53W0-GRKI-EVFG' },\n        urlField: ['url', 'data.url'],\n        quality: { '128k': '128k', '320k': '320k', flac: 'flac', flac24bit: 'flac24bit' }\n      },\n      {\n        api: 'https://yy.zddyr.top/lx/api/?source=tx&songmid={id}&quality={quality}',\n        idField: ['songmid', 'id', 'hash'],\n        urlField: ['url'],\n        quality: { '128k': '128k', '320k': '320k', flac: 'flac', hires: 'hires' },\n        before: (() => {\n          let deviceId = '', token = '', tokenTs = 0;\n          const SCRIPT = 'YYMusicSource', VER = 'v1.0.0';\n          return (params) => {\n            if (!deviceId) deviceId = 'lx-online-' + Math.random().toString(36).substring(2, 8) + Date.now().toString(36).slice(-4);\n            if (!token || Date.now() - tokenTs > 5 * 60 * 1000) {\n              const payload = { device_id: deviceId, ip: '0.0.0.0', timestamp: Math.floor(Date.now() / 1000), random: Math.random().toString(36).substring(2, 12) };\n              try {\n                if (globalThis.lx?.utils?.buffer?.from) {\n                  const buf = globalThis.lx.utils.buffer.from(JSON.stringify(payload), 'utf-8');\n                  token = globalThis.lx.utils.buffer.bufToString(buf, 'base64');\n                } else { token = btoa(unescape(encodeURIComponent(JSON.stringify(payload)))); }\n              } catch (e) { token = ''; }\n              tokenTs = Date.now();\n            }\n            params.headers = params.headers || {};\n            params.headers['X-Token'] = token;\n            params.headers['X-Client'] = `${SCRIPT}/${VER} (Android)`;\n            return params;\n          };\n        })()\n      },\n{\n  api: 'https://tang.api.s01s.cn/music_open_api.php?mid={id}',\n  idField: ['songmid', 'id', 'hash'],\n  urlField: ['song_play_url_pq', 'song_play_url_sq', 'song_play_url_hq', 'song_play_url_standard', 'song_play_url', 'song_play_url_fq'],\n  quality: {\n    '128k': 'song_play_url_standard',\n    '320k': 'song_play_url_hq',\n    flac: 'song_play_url_sq',\n    flac24bit: 'song_play_url_pq',\n    atmos: 'song_play_url_pq'\n  },\n  after: (data) => {\n    if (!data) throw new Error('tang 无响应');\n    const fields = ['song_play_url_pq', 'song_play_url_sq', 'song_play_url_hq', 'song_play_url_standard', 'song_play_url', 'song_play_url_fq'];\n    for (const f of fields) {\n      if (typeof data[f] === 'string' && data[f].trim()) return data[f].trim();\n    }\n    throw new Error('tang 无链接');\n  }\n},\n      {\n        api: 'https://musicserver.haitangw.cc/v1/music/resolve-url',\n        idField: ['songmid', 'id', 'hash'],\n        method: 'POST',\n        headers: { 'Content-Type': 'application/json', 'User-Agent': 'Mozilla/5.0' },\n        body: { source: 'tx', rid: '{id}', level: '{quality}' },\n        urlField: ['data.url'],\n        quality: {\n          '128k': 'standard',\n          '320k': 'exhigh',\n          flac: 'lossless',\n          flac24bit: 'hires',\n          hires: 'hires',\n          atmos: '1999',\n          atmos_plus: '2999',\n          master: 'jymaster'\n          }\n        },\n      {\n        api: 'https://a.aa.cab/qq.music?msg={keyword}&n=1&type={quality}',\n        idField: ['songmid', 'id', 'hash'],\n        urlField: ['data.music', 'playUrl', 'url', 'data.url'],\n        quality: { '128k': '0', '320k': '1', flac: '4', master: '5' }\n      }\n    ]\n  },\nwy: {\n  name: '网易云音乐',\n  apis: [\n    {\n      api: 'https://mcp.nianxinxz.com/share/ceshi/wy.php?id={id}&level={quality}',\n      idField: ['hash', 'songmid', 'id'],\n      urlField: ['url'],\n      quality: {\n        '128k': 'standard',\n        '320k': 'exhigh',\n        flac: 'lossless',\n        flac24bit: 'hires',\n        hires: 'hires',\n        master: 'jymaster',\n        atmos: 'jyeffect',\n        jymaster: 'jymaster',\n        jyeffect: 'jyeffect',\n        sky: 'sky',\n        vivid: 'vivid',\n        dolby: 'dolby'\n      },\n      after: (data) => {\n        if (data.code === 200 && data.url) return data.url;\n        throw new Error(data.message || 'mcp 无数据');\n      }\n    },\n    {\n      api: 'http://103.79.184.97/api/music/url?platform=wy&songId={id}&quality={quality}&key=6C1F-53W0-GRKI-EVFG',\n      idField: ['songmid', 'songId', 'id', 'hash'],\n      urlField: ['url', 'data.url', 'data'],\n      quality: {\n        '128k': '128k',\n        '320k': '320k',\n        flac: 'flac',\n        flac24bit: 'flac24bit',\n        hires: 'hires'\n      },\n      headers: {\n        'User-Agent': 'lx-music-mobile/2.0.0',\n        'X-Card-Key': '6C1F-53W0-GRKI-EVFG'\n      }\n    }\n  ]\n},\n  mg: {\n    name: '咪咕音乐',\n    apis: [\n      {\n        api: 'https://yy.zddyr.top/lx/api/?source=migu&songmid={id}&quality={quality}',\n        idField: ['songmid', 'id', 'hash'],\n        urlField: ['url', 'data.url'],\n        quality: { '128k': '128k', '320k': '320k', flac: 'flac', hires: 'hires' },\n        before: (() => {\n          let deviceId = '', token = '', tokenTs = 0;\n          const SCRIPT = 'YYMusicSource', VER = 'v1.0.0';\n          return (params) => {\n            if (!deviceId) deviceId = 'lx-online-' + Math.random().toString(36).substring(2, 8) + Date.now().toString(36).slice(-4);\n            if (!token || Date.now() - tokenTs > 5 * 60 * 1000) {\n              const payload = { device_id: deviceId, ip: '0.0.0.0', timestamp: Math.floor(Date.now() / 1000), random: Math.random().toString(36).substring(2, 12) };\n              try {\n                if (globalThis.lx?.utils?.buffer?.from) {\n                  const buf = globalThis.lx.utils.buffer.from(JSON.stringify(payload), 'utf-8');\n                  token = globalThis.lx.utils.buffer.bufToString(buf, 'base64');\n                } else { token = btoa(unescape(encodeURIComponent(JSON.stringify(payload)))); }\n              } catch (e) { token = ''; }\n              tokenTs = Date.now();\n            }\n            params.headers = params.headers || {};\n            params.headers['X-Token'] = token;\n            params.headers['X-Client'] = `${SCRIPT}/${VER} (Android)`;\n            return params;\n          };\n        })()\n      },\n      {\n        api: 'https://oiapi.net/api/MiGu_Music?msg={keyword}&br={quality}&n=1',\n        idField: ['songmid', 'id', 'hash'],\n        urlField: ['data.url', 'url'],\n        quality: { '128k': 'LQ', '320k': 'HQ', flac: 'SQ', hires: 'SQ' }\n      }\n    ]\n  }\n}\nconst { EVENT_NAMES, request, on, send } = globalThis.lx;\nconst cache = Object.create(null);\nconst sourceKeys = Object.keys(CONFIG);\n\nconst getCache = k => ENABLE_CACHE && cache[k]?.expire > Date.now() ? cache[k].data : (delete cache[k], null);\nconst setCache = (k, d) => ENABLE_CACHE && (cache[k] = { data: d, expire: Date.now() + CACHE_TTL });\n\nconst httpRequest = (url, options = {}) => new Promise((resolve, reject) => {\n  const timer = setTimeout(() => reject(new Error('请求超时')), options.timeout || TIMEOUT);\n  request(url, {\n    method: options.method || 'GET',\n    headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36', ...options.headers },\n    ...(options.body !== undefined ? { body: options.body } : {})\n  }, (err, resp) => {\n    clearTimeout(timer);\n    if (err) return reject(err instanceof Error ? err : new Error(String(err)));\n    if (!resp) return reject(new Error('空响应'));\n    resolve({ body: resp.body, statusCode: resp.statusCode || resp.status || 200, url: resp.url });\n  });\n});\n\nconst getField = (obj, path) => path.split('.').reduce((val, p) => val == null ? undefined\n  : Array.isArray(val) ? (/^\\d+$/.test(p) ? val[+p] : val.map(v => v?.[p]).find(v => v != null && v !== ''))\n  : val[p], obj);\n\nconst asUrl = v => typeof v === 'string' && /^(https?:)?\\/\\//.test(v.trim())\n  ? (v.trim().startsWith('//') ? 'https:' + v.trim() : v.trim())\n  : null;\n\nconst findUrl = (data, fields) => data == null ? null : asUrl(data) || fields.map(f => asUrl(getField(data, f))).find(Boolean) || null;\n\nconst getSongId = (info, fields) => fields.map(f => getField(info, f)).find(v => v !== undefined && v !== null && v !== '')?.toString() ?? '';\n\nconst qualitys = Object.create(null);\nconst sources = Object.create(null);\nconst idFieldsBySource = Object.create(null);\nsourceKeys.forEach(s => {\n  const apiList = CONFIG[s].apis || [];\n  const qs = [...new Set(apiList.flatMap(a => Object.keys(a.quality || {})))];\n  qualitys[s] = qs.reduce((acc, q) => (acc[q] = q, acc), {});\n  sources[s] = { name: CONFIG[s].name, type: 'music', actions: ['musicUrl'], qualitys: qs };\n  idFieldsBySource[s] = [...new Set(apiList.flatMap(a => a.idField || []))];\n});\nqualitys.local = {};\nsources.local = { name: '本地音乐', type: 'music', actions: ['musicUrl', 'lyric', 'pic'], qualitys: [] };\n\nconst FALLBACK = {\n  master: ['master', 'atmos_plus', 'atmos', 'hires', 'flac24bit', 'flac', '320k', '128k'],\n  atmos_plus: ['atmos_plus', 'atmos', 'hires', 'flac24bit', 'flac', '320k', '128k'],\n  atmos: ['atmos', 'hires', 'flac24bit', 'flac', '320k', '128k'],\n  hires: ['hires', 'flac24bit', 'flac', '320k', '128k'],\n  flac24bit: ['flac24bit', 'flac', '320k', '128k'],\n  flac: ['flac', '320k', '128k'],\n  '320k': ['320k', '128k'],\n  '128k': ['128k'],\n};\nObject.assign(FALLBACK, {\n  jymaster: ['jymaster', 'master', 'hires', 'flac24bit', 'flac', '320k', '128k'],\n  sky: ['sky', 'jyeffect', 'hires', 'flac24bit', 'flac', '320k', '128k'],\n  vivid: ['vivid', 'sky', 'jyeffect', 'hires', 'flac24bit', 'flac', '320k', '128k'],\n  jyeffect: ['jyeffect', 'hires', 'flac24bit', 'flac', '320k', '128k'],\n  dolby: ['dolby', 'sky', 'jyeffect', 'hires', 'flac24bit', 'flac', '320k', '128k']\n});\n\nconst substitute = (val, map) => typeof val === 'string'\n  ? val.replace(/\\{(id|quality|keyword)\\}/g, (_, k) => map[k] ?? '')\n  : Array.isArray(val) ? val.map(v => substitute(v, map))\n  : val && typeof val === 'object' ? Object.fromEntries(Object.entries(val).map(([k, v]) => [k, substitute(v, map)]))\n  : val;\n\nconst hasPlaceholder = (api, name) => [api.api, api.body, api.headers].some(v => v && JSON.stringify(v).includes(`{${name}}`));\n\nconst resolveRedirectUrl = (resp, baseUrl) => resp.url\n  ? asUrl(resp.url) || (() => { try { return new URL(resp.url, baseUrl).href; } catch { return null; } })()\n  : null;\n\nconst buildParams = (api, info, quality, keyword) => {\n  const needsId = hasPlaceholder(api, 'id');\n  const needsKeyword = hasPlaceholder(api, 'keyword');\n  const id = needsId ? getSongId(info, api.idField) : '';\n  if (needsId && !id) throw new Error('缺少id字段');\n  if (needsKeyword && !keyword) throw new Error('缺少歌曲名');\n\n  const map = { id, keyword, quality: api.quality ? api.quality[quality] : quality };\n  let params = {\n    url: substitute(api.api, map),\n    headers: api.headers ? substitute(api.headers, map) : undefined,\n    body: api.body ? substitute(api.body, map) : undefined\n  };\n  if (typeof api.before === 'function') params = api.before(params) || params;\n  if (!params.url || /\\{[^}]*\\}/.test(params.url)) throw new Error('URL模板未配置');\n  return params;\n};\n\nconst runRaw = async (api, params) => {\n  if (api.followRedirect === false) return params.url;\n  const tryMethod = async method => {\n    const r = await httpRequest(params.url, { method, headers: params.headers, timeout: api.timeout });\n    if (r.statusCode >= 400) { const err = new Error(`状态码${r.statusCode}`); err.statusCode = r.statusCode; throw err; }\n    return r;\n  };\n  const firstMethod = api.method || 'HEAD';\n  let resp;\n  try { resp = await tryMethod(firstMethod); }\n  catch (e) { if (firstMethod === 'GET' || e.statusCode !== 405) throw e; resp = await tryMethod('GET'); }\n  if ([301, 302, 303, 307, 308].includes(resp.statusCode)) {\n    const abs = resolveRedirectUrl(resp, params.url);\n    if (abs) return abs;\n  }\n  return params.url;\n};\n\nconst runStandard = async (api, params) => {\n  const resp = await httpRequest(params.url, {\n    method: api.method || 'GET',\n    headers: params.headers,\n    body: params.body,\n    timeout: api.timeout\n  });\n  if (api.followRedirect !== false && [301, 302, 303, 307, 308].includes(resp.statusCode)) {\n    const abs = resolveRedirectUrl(resp, params.url);\n    if (abs) return abs;\n  }\n  const direct = asUrl(resp.body);\n  if (direct) return direct;\n  const data = typeof resp.body === 'string' ? JSON.parse(resp.body) : resp.body;\n  const parsed = typeof api.after === 'function' ? api.after(data) : data;\n  if (typeof parsed === 'string') { const u = asUrl(parsed); if (u) return u; }\n  const result = findUrl(parsed, api.urlField || ['url', 'data.url', 'playUrl']);\n  if (result) return result;\n  throw new Error('响应中未找到有效链接');\n};\n\nconst tryApi = async (s, info, quality) => {\n  const apiList = CONFIG[s].apis;\n  if (!apiList?.length) throw new Error('无API配置');\n  const keyword = encodeURIComponent(info.name || info.songname || '');\n\n  const run = async api => {\n    const tag = api.api.split('?')[0].split('/').pop() || 'api';\n    if (api.quality && !api.quality[quality]) throw new Error(`${tag}:不支持${quality}`);\n    try {\n      const params = buildParams(api, info, quality, keyword);\n      return await (api.raw ? runRaw(api, params) : runStandard(api, params));\n    } catch (e) {\n      throw new Error(`${tag}:${e.message}`);\n    }\n  };\n\n  if (RACE_APIS) {\n    try { return await Promise.any(apiList.map(run)); }\n    catch (agg) { throw new Error(`所有API均失败(${quality}) [${(agg.errors || [agg]).map(e => e.message || String(e)).join(' | ')}]`); }\n  }\n\n  const fails = [];\n  for (const api of apiList) {\n    try { return await run(api); } catch (e) { fails.push(e.message || String(e)); }\n  }\n  throw new Error(`所有API均失败(${quality}) [${fails.join(' | ')}]`);\n};\n\nconst inflight = Object.create(null);\n\nconst apis = sourceKeys.reduce((acc, s) => {\n  acc[s] = {\n    async musicUrl(info, quality) {\n      if (!info) throw new Error('缺少musicInfo');\n      const identity = getSongId(info, idFieldsBySource[s]) || [info.name, info.singer || info.artist].filter(Boolean).join('-');\n      const key = `${s}_${identity || `anon${Math.random().toString(36).slice(2)}`}_${quality}`;\n      const cached = getCache(key);\n      if (cached) return cached;\n      if (inflight[key]) return inflight[key];\n\n      const run = (async () => {\n        const fails = [];\n        for (const q of FALLBACK[quality] || [quality]) {\n          if (!qualitys[s].hasOwnProperty(q)) continue;\n          try {\n            const result = await tryApi(s, info, q);\n            if (result) { setCache(key, result); return result; }\n          } catch (e) { fails.push(e.message || String(e)); }\n        }\n        throw new Error(fails.length ? fails.join(' || ') : '所有音质均失败');\n      })();\n\n      inflight[key] = run;\n      try { return await run; } finally { delete inflight[key]; }\n    }\n  };\n  return acc;\n}, {});\n\non(EVENT_NAMES.request, ({ source, action, info } = {}) => {\n  if (!apis[source] || action !== 'musicUrl') return Promise.reject('不支持');\n  if (!qualitys[source]?.[info?.type]) return Promise.reject(`不支持的音质: ${info?.type}`);\n  return apis[source].musicUrl(info.musicInfo, info.type).catch(e => Promise.reject(e.message));\n});\n\nsend(EVENT_NAMES.inited, { openDevTools: false, sources });";
-
+// 网易云音乐 播放音源聚合替换（只用「网易云 wy」音源，来源：lx-music-source 的 17 个音源脚本）
+// 已实现并实测可用的 5 个逻辑音源（插件设置里可逐个开关）：
+//   ① helloworld  nianxinxz 网易云直链（8 档全）+ 103.79（320k 兜底）
+//   ② kxwa        yy.kxwa.top（8 档全，超清母带是真母带文件；原 Fish/XingHai 同后端，合并为 1 个音源只发 1 次请求）
+//   ③ hyw         23.254.145.153（最高 320k，返回 actualQuality 可判真实档位）
+//   ④ qingliang   metings.qjqq.cn（最高 320k，POST，返回 data.level 可判真实档位）
+//   ⑤ official    网易云官方 player/url 接口（xinglan / jiexiang 的兜底，仅免费歌，最高 320k）
+// 其余 11 个音源脚本的接口实测已失效（404/522/超时/无 url），未纳入。
+// 逻辑：
+//   - 读取插件 [Argument]：quality（音质档位）、src_helloworld/src_fish/src_xinghai（合并为 kxwa 开关）/src_hyw/src_qingliang/src_official（音源开关）、notify（解析结果通知）
+//   - 档位优先：从选定档位开始，在所有已启用音源里找同档；同档全失败逐级降档直到标准；全失败保留原响应
+//   - 同档内按动态响应排位 + 对冲：第一源超过 900ms 未回且下一源健康时并行发出下一源，谁先回有效结果用谁（正常 ~0.4s 不会触发对冲）
+//   - 每个请求超时都会被「单首歌 8s 总预算」截断；云盘歌/5 分钟内解析过的结果 0 请求直接返回
+//   - 同档内按动态响应排位尝试：每个音源累计成功耗时 EWMA 与连续网络故障次数，分数低的先试；统计存 $persistentStore("ncm_src_stat")
+//   - 音源只回了更低档位（如向 hyw 要无损只回 320k mp3）时不算当前档位成功，缓存起来等降档到该档再用
 var AES_KEY = "e82ckenh8dichen8";
-// 音质档位：由插件 [Argument] quality 参数传入（$argument.quality），未传时默认 无损(flac)
-var QUALITY_MAP = {
-  "标准": "128k",
-  "极高": "320k",
-  "无损": "flac",
-  "高解析度无损": "hires",
-  "高清臻音": "jyeffect",
-  "臻音全景声": "vivid",
-  "沉浸环绕声": "sky",
-  "超清母带": "jymaster",
-  "臻音": "hires",
-  "母带": "jymaster",
-  "环绕音": "sky"
-};
-var QUALITY_META = {
-  "128k": { level: "standard", br: 128000 },
-  "320k": { level: "exhigh", br: 320000 },
-  "flac": { level: "lossless", br: 999000 },
-  "hires": { level: "hires", br: 1500000 },
-  "jyeffect": { level: "jyeffect", br: 2000000 },
-  "vivid": { level: "vivid", br: 2500000 },
-  "sky": { level: "sky", br: 2500000 },
-  "jymaster": { level: "jymaster", br: 3000000 },
-  "master": { level: "jymaster", br: 2500000 },
-  "atmos": { level: "jyeffect", br: 2000000 }
-};
-var DEFAULT_QUALITY = "flac";
 
-function currentQuality() {
-  try {
-    var a = (typeof $argument !== "undefined") ? $argument : null;
-    if (a && typeof a === "object" && a.quality) return QUALITY_MAP[String(a.quality)] || DEFAULT_QUALITY;
-    if (typeof a === "string" && a) return QUALITY_MAP[a] || DEFAULT_QUALITY;
-  } catch (e) {}
-  return DEFAULT_QUALITY;
+// 8 个音质档位（rank 越大越好）
+var TIERS = [
+  { name: "超清母带", key: "jymaster", rank: 8, level: "jymaster", br: 3000000, nian: "jymaster", kxwa: "master", hyw: "flac", metings: "lossless", official: 999000 },
+  { name: "沉浸环绕声", key: "sky", rank: 7, level: "sky", br: 2500000, nian: "sky", kxwa: "sky", hyw: "flac", metings: "lossless", official: 999000 },
+  { name: "臻音全景声", key: "vivid", rank: 6, level: "vivid", br: 2500000, nian: "vivid", kxwa: "vivid", hyw: "flac", metings: "lossless", official: 999000 },
+  { name: "高清臻音", key: "jyeffect", rank: 5, level: "jyeffect", br: 2000000, nian: "jyeffect", kxwa: "jyeffect", hyw: "flac", metings: "lossless", official: 999000 },
+  { name: "高解析度无损", key: "hires", rank: 4, level: "hires", br: 1500000, nian: "hires", kxwa: "hires", hyw: "flac", metings: "lossless", official: 999000 },
+  { name: "无损", key: "flac", rank: 3, level: "lossless", br: 999000, nian: "lossless", kxwa: "flac", hyw: "flac", metings: "lossless", official: 999000 },
+  { name: "极高", key: "320k", rank: 2, level: "exhigh", br: 320000, nian: "exhigh", kxwa: "320k", hyw: "320k", metings: "exhigh", official: 320000 },
+  { name: "标准", key: "128k", rank: 1, level: "standard", br: 128000, nian: "standard", kxwa: "128k", hyw: "128k", metings: "standard", official: 128000 }
+];
+var TIER_ALIAS = {
+  "超清母带": 8, "沉浸环绕声": 7, "臻音全景声": 6, "高清臻音": 5, "高解析度无损": 4, "无损": 3, "极高": 2, "标准": 1,
+  "jymaster": 8, "sky": 7, "vivid": 6, "jyeffect": 5, "hires": 4, "flac": 3, "320k": 2, "128k": 1,
+  "母带": 8, "环绕音": 7, "臻音": 4
+};
+var DEFAULT_RANK = 3;
+
+var SOURCES = [
+  { key: "helloworld", name: "HelloWorld", arg: "src_helloworld", init: 500, maxRank: 8 },
+  { key: "kxwa", name: "Kxwa", arg: "src_kxwa", init: 650, maxRank: 8 },
+  { key: "hyw", name: "HYW", arg: "src_hyw", init: 800, maxRank: 2 },
+  { key: "qingliang", name: "QingLiang", arg: "src_qingliang", init: 700, maxRank: 2 },
+  { key: "official", name: "官方接口", arg: "src_official", init: 350, maxRank: 2 }
+];
+var SRC_DEF = {};
+var SRC_KEYS = [];
+for (var si = 0; si < SOURCES.length; si++) {
+  SRC_DEF[SOURCES[si].key] = { name: SOURCES[si].name, init: SOURCES[si].init, maxRank: SOURCES[si].maxRank };
+  SRC_KEYS.push(SOURCES[si].key);
 }
 
-function keyBytes() { var a = new Uint8Array(16); for (var i = 0; i < 16; i++) a[i] = AES_KEY.charCodeAt(i) & 0xff; return a; }
+// ---------------- 插件参数（对象 / JSON 字符串两种形态都兼容） ----------------
+var ARG = {};
+(function readArg() {
+  try {
+    var a = (typeof $argument !== "undefined") ? $argument : null;
+    if (a && typeof a === "object") ARG = a;
+    else if (typeof a === "string" && a) {
+      var s = a.trim();
+      try { var o = JSON.parse(s); if (o && typeof o === "object") ARG = o; } catch (e) {}
+    }
+  } catch (e) { ARG = {}; }
+})();
+
+function argBool(key, def) {
+  var v = ARG ? ARG[key] : undefined;
+  if (v === undefined || v === null) return def;
+  if (typeof v === "boolean") return v;
+  if (typeof v === "number") return v !== 0;
+  var s = String(v).trim().toLowerCase();
+  if (s === "false" || s === "0" || s === "off" || s === "no" || s === "") return false;
+  if (s === "true" || s === "1" || s === "on" || s === "yes") return true;
+  return def;
+}
+
+// 原 Fish / XingHai 两个开关：同一后端（yy.kxwa.top），合并为逻辑音源 kxwa，任一开启即启用
+var KXWA_FISH = argBool("src_fish", true);
+var KXWA_XINGHAI = argBool("src_xinghai", true);
+var ENABLED = {};
+for (var ei = 0; ei < SOURCES.length; ei++) {
+  var sk = SOURCES[ei].key;
+  // 兼容旧版参数名 src_nian → helloworld
+  if (sk === "helloworld") ENABLED[sk] = argBool("src_helloworld", argBool("src_nian", true));
+  else if (sk === "kxwa") ENABLED[sk] = KXWA_FISH || KXWA_XINGHAI;
+  else ENABLED[sk] = argBool(SOURCES[ei].arg, true);
+}
+var NOTIFY = argBool("notify", false);
+
+function tierByRank(r) {
+  for (var i = 0; i < TIERS.length; i++) if (TIERS[i].rank === r) return TIERS[i];
+  return TIERS[5];
+}
+
+function selectedRank() {
+  var q = (ARG && ARG.quality) ? String(ARG.quality).trim() : "";
+  if (q) {
+    if (TIER_ALIAS[q]) return TIER_ALIAS[q];
+    var ql = q.toLowerCase();
+    if (TIER_ALIAS[ql]) return TIER_ALIAS[ql];
+  }
+  return DEFAULT_RANK;
+}
+
+// ---------------- 基础工具 ----------------
 function strToBytes(s) { var a = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) a[i] = s.charCodeAt(i) & 0xff; return a; }
+function keyBytes() { var a = new Uint8Array(16); for (var i = 0; i < 16; i++) a[i] = AES_KEY.charCodeAt(i) & 0xff; return a; }
 
 function utf8Decode(bytes) {
   var out = "", i = 0, n = bytes.length;
@@ -86,95 +143,564 @@ function fakeMd5(s) {
   return (a + b + a + b).slice(0, 32);
 }
 
-function httpGet(url, headers, timeout, cb) {
+function storeGet(k) {
+  try {
+    var raw = $persistentStore.read(k);
+    if (!raw) return null;
+    var o = JSON.parse(raw);
+    if (!o || typeof o !== "object" || !("v" in o)) return null;
+    if (o.e && o.e < Date.now()) return null;
+    return o.v;
+  } catch (e) { return null; }
+}
+function storeSet(k, v, ttl) {
+  try { $persistentStore.write(JSON.stringify({ v: v, e: ttl ? Date.now() + ttl : 0 }), k); } catch (e) {}
+}
+
+// 解析结果短缓存（5 分钟，最多 40 条）：同一首歌+档位重播/重试时直接复用链接，不再重复请求音源
+var URL_CACHE_KEY = "ncm_url_cache";
+var URL_CACHE_TTL = 5 * 60 * 1000;
+function urlCacheGet(id, rank) {
+  try {
+    var m = storeGet(URL_CACHE_KEY);
+    if (!m || typeof m !== "object") return null;
+    var e = m[id + "_" + rank];
+    if (!e || !e.u || !isPlayableUrl(e.u)) return null;
+    if (!e.ts || Date.now() - e.ts > URL_CACHE_TTL) return null;
+    return e;
+  } catch (e) { return null; }
+}
+function urlCachePut(id, rank, res) {
+  try {
+    var m = storeGet(URL_CACHE_KEY) || {};
+    var now = Date.now(), out = {}, n = 0;
+    for (var k in m) {
+      var e = m[k];
+      if (e && e.ts && now - e.ts <= URL_CACHE_TTL && n < 40) { out[k] = e; n++; }
+    }
+    out[id + "_" + rank] = { u: res.url, r: res.tier.rank, s: res.source, ts: now };
+    storeSet(URL_CACHE_KEY, out, 0);
+  } catch (e) {}
+}
+
+// 单首歌 8s 总预算：每个请求的实际超时 = min(该源超时, 剩余预算)，最低 300ms，保证总耗时不会超过 ~8.2s
+function tmo(state, ms) {
+  if (!state || !state.dl) return ms;
+  var rem = state.dl - Date.now();
+  if (rem < 300) rem = 300;
+  return rem < ms ? rem : ms;
+}
+
+function httpReq(method, url, headers, body, timeout, cb) {
   var settled = false;
-  var timer = setTimeout(function () { if (!settled) { settled = true; cb(new Error("timeout")); } }, timeout || 6000);
-  $httpClient.get({ url: url, headers: headers || {}, timeout: timeout || 6000 }, function (err, resp, data) {
+  var timer = setTimeout(function () { if (!settled) { settled = true; cb(new Error("timeout"), null); } }, timeout || 4000);
+  function onResp(err, resp, data) {
     if (settled) return; settled = true;
     try { clearTimeout(timer); } catch (e) {}
-    if (err) return cb(err instanceof Error ? err : new Error(String(err)));
-    cb(null, data);
+    if (err) return cb(err instanceof Error ? err : new Error(String(err)), null);
+    var out = data;
+    if (typeof out !== "string") {
+      if (out && out.length !== undefined) out = utf8Decode(out);
+      else out = String(out === undefined || out === null ? "" : out);
+    }
+    cb(null, out, resp);
+  }
+  try {
+    var opts = { url: url, headers: headers || {}, timeout: timeout || 4000 };
+    if (method === "POST") {
+      opts.body = body || "";
+      $httpClient.post(opts, onResp);
+    } else {
+      $httpClient.get(opts, onResp);
+    }
+  } catch (e) { if (!settled) { settled = true; cb(e, null); } }
+}
+function httpGet(url, headers, timeout, cb) { httpReq("GET", url, headers, null, timeout, cb); }
+function httpPost(url, headers, body, timeout, cb) { httpReq("POST", url, headers, body, timeout, cb); }
+
+function isNetErr(err) {
+  var m = String(err && err.message ? err.message : err).toLowerCase();
+  return /timeout|timed out|network|connect|resolve|refused|reset|offline|ssl|tls|dns|host|abort/.test(m);
+}
+
+// 某音源网络不可用时，本轮后续档位不再重复等待
+var DOWN = {};
+
+// ---------------- 动态响应统计 & 排位 ----------------
+var STATS = null;
+
+function loadStats() {
+  if (STATS) return STATS;
+  var s = storeGet("ncm_src_stat");
+  STATS = (s && typeof s === "object") ? s : {};
+  return STATS;
+}
+function statOf(src) {
+  var st = loadStats();
+  var o = st[src];
+  if (!o || typeof o !== "object") { o = { ok: 0, fail: 0, miss: 0, avg: 0, last: 0 }; st[src] = o; }
+  return o;
+}
+// ok=true 记录成功耗时；netErr=true 记连续故障（降权）；单纯没命中只计 miss 不惩罚
+function record(src, ok, ms, netErr) {
+  var o = statOf(src);
+  var m = Math.round(ms || 0);
+  if (ok) {
+    o.ok = (o.ok || 0) + 1;
+    o.avg = o.avg ? Math.round(o.avg * 0.7 + m * 0.3) : m;
+    o.last = m;
+    o.fail = 0;
+  } else if (netErr) {
+    o.fail = (o.fail || 0) + 1;
+    o.last = m;
+  } else {
+    o.miss = (o.miss || 0) + 1;
+  }
+  o.ts = Date.now();
+  return o;
+}
+function saveStats() {
+  try { storeSet("ncm_src_stat", loadStats(), 0); } catch (e) {}
+}
+function srcScore(src) {
+  var o = statOf(src);
+  var base = o.avg || SRC_DEF[src].init;
+  // 从未成功过的源只有默认估时，加 25% 折扣：避免一次偶发慢响应（如 helloworld 一次 860ms）就把没实测过的源排到前面
+  if (!o.ok) base = Math.round(base * 1.25);
+  var fail = Math.min(o.fail || 0, 6);
+  return base * (1 + 0.5 * fail) + 400 * fail;
+}
+function srcOrder() {
+  var arr = [];
+  for (var i = 0; i < SRC_KEYS.length; i++) if (ENABLED[SRC_KEYS[i]]) arr.push(SRC_KEYS[i]);
+  arr.sort(function (a, b) { return srcScore(a) - srcScore(b); });
+  return arr;
+}
+
+// ---------------- 歌曲信息（xinghai 需要歌名/歌手/专辑/时长；时长补齐也用它） ----------------
+function getMeta(id, cb, timeout) {
+  var c = storeGet("ncm_meta_" + id);
+  if (c && (c.name || c.cloud)) return cb(c);
+  httpGet("https://music.163.com/api/song/detail/?ids=%5B" + encodeURIComponent(id) + "%5D", { "User-Agent": "Mozilla/5.0", "Referer": "https://music.163.com/" }, timeout || 3000, function (err, data) {
+    if (err) return cb(null);
+    try {
+      var s = JSON.parse(String(data || "")).songs[0];
+      if (!s) return cb(null);
+      var dur = parseInt(s.duration || 0, 10) || 0;
+      var sec = Math.round(dur / 1000);
+      var mm = Math.floor(sec / 60), ss = sec % 60;
+      var artists = (s.artists || []).map(function (a) { return String(a.name || ""); }).filter(function (x) { return !!x; });
+      // 云盘上传 / 曲库里不存在的歌：详情接口返回 name=null、专辑 id=0、无歌手，第三方 wy 音源查不到，标记 cloud 直接跳过解析
+      var isCloud = !s.name || !(s.album && s.album.id);
+      var meta = {
+        name: String(s.name || ""),
+        artists: artists,
+        album: String((s.album && s.album.name) || ""),
+        duration: dur,
+        interval: (mm < 10 ? "0" : "") + mm + ":" + (ss < 10 ? "0" : "") + ss,
+        cloud: !!isCloud
+      };
+      storeSet("ncm_meta_" + id, meta, 30 * 86400000);
+      cb(meta);
+    } catch (e) { cb(null); }
   });
 }
 
-// ---------------- 洛雪音源运行时垫片（只跑 wy 源） ----------------
-var lxHandlers = {};
-var lxReady = false;
+// 返回的链接不是 flac 时，按 320k 处理（用于向无损档请求却回了 mp3 的情况）
+function actualFromUrl(tier, url) {
+  if (tier.rank >= 3 && !/\.flac(\?|$)/i.test(url)) return tierByRank(2);
+  return tier;
+}
+// 只接受常见音频后缀（flac/mp3/m4a/aac），像 kxwa 偶尔回的 .mp4 视频流直接丢弃
+function isPlayableUrl(url) {
+  return /\.(flac|mp3|m4a|aac)(\?|$)/i.test(String(url || ""));
+}
 
-function setupLx() {
-  if (lxReady) return;
-  lxReady = true;
-  globalThis.lx = {
-    EVENT_NAMES: { request: "request", inited: "inited", updateInfo: "updateInfo" },
-    version: "2.0.0",
-    env: "mobile",
-    currentScriptInfo: { name: "helloworld", description: "", version: "260925", author: "hello world", homepage: SRC_URL, rawScript: "" },
-    on: function (ev, fn) { lxHandlers[ev] = fn; },
-    send: function () {},
-    utils: {},
-    request: function (url, options, callback) {
-      options = options || {};
-      var method = String(options.method || "GET").toUpperCase();
-      var headers = options.headers || {};
-      var body = options.body;
-      if (body !== undefined && typeof body !== "string") { body = JSON.stringify(body); if (!headers["Content-Type"] && !headers["content-type"]) headers["Content-Type"] = "application/json"; }
+// ---------------- 音源① HelloWorld：nianxinxz（全 8 档）→ 103.79（320k 兜底） ----------------
+function nianApi(id, tier, timeout, cb) {
+  var url = "https://mcp.nianxinxz.com/share/ceshi/wy.php?id=" + encodeURIComponent(id) + "&level=" + tier.nian;
+  httpGet(url, { "User-Agent": "lx-music-mobile/2.0.0" }, timeout, function (err, data) {
+    if (err) return cb(null, isNetErr(err));
+    try {
+      var j = JSON.parse(String(data || "").trim());
+      if (j && j.code === 200 && typeof j.url === "string" && /^https?:\/\//.test(j.url)) {
+        return cb({ url: j.url, tier: actualFromUrl(tier, j.url), source: "helloworld" }, false);
+      }
+    } catch (e) {}
+    cb(null, false);
+  });
+}
+function api103(id, tier, timeout, cb) {
+  if (tier.rank > 2) return cb(null, false);
+  var q = tier.rank <= 1 ? "128k" : "320k";
+  var url = "http://103.79.184.97/api/music/url?platform=wy&songId=" + encodeURIComponent(id) + "&quality=" + q + "&key=6C1F-53W0-GRKI-EVFG";
+  httpGet(url, { "User-Agent": "lx-music-mobile/2.0.0", "X-Card-Key": "6C1F-53W0-GRKI-EVFG" }, timeout, function (err, data) {
+    if (err) return cb(null, isNetErr(err));
+    try {
+      var j = JSON.parse(String(data || "").trim());
+      var u = j && j.data && j.data.url;
+      if (j && j.code === 200 && typeof u === "string" && /^https?:\/\//.test(u)) {
+        var aq = String(j.actualQuality || "").toLowerCase();
+        var actual = tierByRank(aq === "128k" ? 1 : 2);
+        if (actual.rank > tier.rank) actual = tier;
+        return cb({ url: u, tier: actual, source: "helloworld" }, false);
+      }
+    } catch (e) {}
+    cb(null, false);
+  });
+}
+function srcHelloworld(id, tier, state, cb) {
+  // nian 本轮已确认网络故障：无损及以上直接放弃；320k/128k 还能试 103.79 兜底
+  if (DOWN.helloworld) {
+    if (DOWN.helloworld_103 || tier.rank > 2) return cb(null, false);
+    return api103(id, tier, tmo(state, 3500), function (r2, ne2) {
+      if (!r2 && ne2) DOWN.helloworld_103 = true;
+      cb(r2 || null, false);
+    });
+  }
+  nianApi(id, tier, tmo(state, 4000), function (r, ne) {
+    if (r) return cb(r, ne);
+    if (DOWN.helloworld_103 || tier.rank > 2) return cb(null, ne);
+    api103(id, tier, tmo(state, 3500), function (r2, ne2) {
+      if (!r2 && ne2) DOWN.helloworld_103 = true;
+      // nian 本身网络故障才把 helloworld 标记为本轮不可用（103 故障单独记）
+      cb(r2 || null, r2 ? false : !!ne);
+    });
+  });
+}
+
+// ---------------- 音源② Kxwa：yy.kxwa.top（全 8 档，master 为真母带） ----------------
+// 原 Fish（不带歌名参数）/ XingHai（带歌名/歌手/专辑/时长）是同一个后端，合并为一个逻辑音源：
+// 每次只发 1 个请求。已有歌曲信息且 XingHai 开关打开 → 用带参数的变体（匹配更准）；否则用 Fish 变体；
+// Fish 变体明确未命中（不是网络故障）且 XingHai 可用时，再补 1 次带参数的请求。
+function kxwaApi(id, tier, meta, timeout, cb) {
+  var url = "https://yy.kxwa.top/lx/api/?source=wy&songmid=" + encodeURIComponent(id) + "&quality=" + tier.kxwa;
+  if (meta && meta.name) {
+    url += "&name=" + encodeURIComponent(meta.name)
+      + "&singer=" + encodeURIComponent((meta.artists || []).join("/"))
+      + "&interval=" + encodeURIComponent(meta.interval || "")
+      + "&albumName=" + encodeURIComponent(meta.album || "");
+  }
+  httpGet(url, { "User-Agent": "lx-music-mobile/2.0.0" }, timeout, function (err, data) {
+    if (err) return cb(null, isNetErr(err));
+    try {
+      var j = JSON.parse(String(data || "").trim());
+      if (j && j.code === 200 && typeof j.url === "string" && /^https?:\/\//.test(j.url)) {
+        return cb({ url: j.url, tier: actualFromUrl(tier, j.url), source: "kxwa" }, false);
+      }
+    } catch (e) {}
+    cb(null, false);
+  });
+}
+function srcKxwa(id, tier, state, cb) {
+  var cached = storeGet("ncm_meta_" + id);
+  if (KXWA_XINGHAI && cached && cached.name) {
+    return kxwaApi(id, tier, cached, tmo(state, 4000), cb);
+  }
+  if (KXWA_FISH) {
+    return kxwaApi(id, tier, null, tmo(state, 4000), function (res, ne) {
+      // 有效结果或网络故障（同后端，重试没意义）直接结束
+      if (res || ne || !KXWA_XINGHAI) return cb(res, ne);
+      // 明确未命中：补一次带歌名参数的变体（meta 通常已缓存，命中时 0 网络）
+      getMeta(id, function (meta) {
+        if (!meta || !meta.name) return cb(null, false);
+        kxwaApi(id, tier, meta, tmo(state, 4000), cb);
+      }, tmo(state, 3000));
+    });
+  }
+  // 只开了 XingHai：先取 meta（一般已缓存）再请求
+  getMeta(id, function (meta) {
+    kxwaApi(id, tier, meta, tmo(state, 4000), cb);
+  }, tmo(state, 3000));
+}
+
+// ---------------- 音源③ HYW：23.254.145.153（最高 320k，actualQuality 判档） ----------------
+function srcHyw(id, tier, state, cb) {
+  var url = "https://23.254.145.153/api/music/url?songId=" + encodeURIComponent(id)
+    + "&platform=wy&source=wy&quality=" + tier.hyw + "&key=6C1F-53W0-GRKI-EVFG";
+  httpGet(url, { "User-Agent": "lx-music-mobile/2.0.0" }, tmo(state, 4000), function (err, data) {
+    if (err) return cb(null, isNetErr(err));
+    try {
+      var j = JSON.parse(String(data || "").trim());
+      var u = j && j.data && j.data.url;
+      if (j && j.code === 200 && typeof u === "string" && /^https?:\/\//.test(u)) {
+        var aq = String(j.actualQuality || "").toLowerCase();
+        var rank = aq === "flac" ? 3 : (aq === "128k" ? 1 : 2);
+        var actual = tierByRank(rank);
+        if (actual.rank > tier.rank) actual = tier;
+        return cb({ url: u, tier: actual, source: "hyw" }, false);
+      }
+    } catch (e) {}
+    cb(null, false);
+  });
+}
+
+// ---------------- 音源④ QingLiang：metings.qjqq.cn（最高 320k，data.level 判档） ----------------
+function srcQingliang(id, tier, state, cb) {
+  var body = "url=" + encodeURIComponent(id) + "&level=" + tier.metings + "&type=json";
+  httpPost("https://metings.qjqq.cn/Song_V1", { "User-Agent": "Mozilla/5.0", "Content-Type": "application/x-www-form-urlencoded" }, body, tmo(state, 4000), function (err, data) {
+    if (err) return cb(null, isNetErr(err));
+    try {
+      var j = JSON.parse(String(data || "").trim());
+      var d = j && j.data;
+      var u = d && d.url;
+      if (u && /^https?:\/\//.test(u)) {
+        var lv = String(d.level || "").toLowerCase();
+        var rank = lv === "lossless" ? 3 : (lv === "standard" ? 1 : 2);
+        var actual = tierByRank(rank);
+        if (actual.rank > tier.rank) actual = tier;
+        return cb({ url: u, tier: actual, source: "qingliang" }, false);
+      }
+    } catch (e) {}
+    cb(null, false);
+  });
+}
+
+// ---------------- 音源⑤ 官方接口（xinglan / jiexiang 的兜底，仅免费歌，最高 320k） ----------------
+function srcOfficial(id, tier, state, cb) {
+  var url = "https://music.163.com/api/song/enhance/player/url?id=" + encodeURIComponent(id)
+    + "&ids=%5B" + encodeURIComponent(id) + "%5D&br=" + tier.official;
+  httpGet(url, { "User-Agent": "Mozilla/5.0", "Referer": "https://music.163.com/" }, tmo(state, 3000), function (err, data) {
+    if (err) return cb(null, isNetErr(err));
+    try {
+      var j = JSON.parse(String(data || "").trim());
+      var it = j && j.data && j.data[0];
+      if (it && it.code === 200 && typeof it.url === "string" && /^https?:\/\//.test(it.url)) {
+        var br = parseInt(it.br || 0, 10) || 0;
+        var rank = br >= 999000 ? 3 : (br >= 320000 ? 2 : 1);
+        var actual = tierByRank(rank);
+        if (actual.rank > tier.rank) actual = tier;
+        return cb({ url: it.url, tier: actual, source: "official" }, false);
+      }
+    } catch (e) {}
+    cb(null, false);
+  });
+}
+
+var SRC_FN = {
+  helloworld: srcHelloworld,
+  kxwa: srcKxwa,
+  hyw: srcHyw,
+  qingliang: srcQingliang,
+  official: srcOfficial
+};
+
+// ---------------- 档位解析：档位优先，同档内按动态排位尝试 ----------------
+function callSrc(src, id, tier, state, cb) {
+  var t0 = Date.now();
+  var done = false;
+  function fin(res, netErr) {
+    if (done) return; done = true;
+    var ms = Date.now() - t0;
+    var bad = false;
+    if (res && res.url && !isPlayableUrl(res.url)) { res = null; bad = true; }
+    record(src, !!res, ms, !!netErr);
+    if (res) { res.ms = ms; res.source = res.source || src; }
+    cb(res || null, ms, !!netErr, bad);
+  }
+  try {
+    var fn = SRC_FN[src];
+    if (!fn) return fin(null, false);
+    fn(id, tier, state, fin);
+  } catch (e) { fin(null, false); }
+}
+
+function logTrace(order, trace, res) {
+  try {
+    var parts = [];
+    for (var i = 0; i < order.length; i++) {
+      var s = order[i], o = statOf(s);
+      parts.push(s + "=" + (o.avg || SRC_DEF[s].init) + "ms/f" + (o.fail || 0));
+    }
+    console.log("ncm_rt: order=" + order.join(">") + " | " + parts.join(" ") + " | try=" + trace.join(" "));
+    if (NOTIFY && res) {
+      try {
+        if (typeof $notification !== "undefined" && $notification.post) {
+          $notification.post("网易云音源 · " + res.tier.name, SRC_DEF[res.source].name + " · " + res.ms + "ms", "当前排位: " + order.join(" > "));
+        }
+      } catch (e) {}
+    }
+  } catch (e) {}
+}
+
+var HEDGE_MS = 900;          // 第一源超过 900ms 还没回，且下一源健康时并行发出下一源（正常 ~0.4s 不触发）
+var HEDGE_MAX_SCORE = 1500;  // 下一源分数高于此值（近期反复网络故障）不对冲，免得白发一个注定挂起的请求
+
+function resolveBest(id, cb) {
+  var start = selectedRank();
+  // 已缓存为云盘歌的（30 天 meta）：0 请求直接放行原响应
+  var cm = storeGet("ncm_meta_" + id);
+  if (cm && cm.cloud) {
+    try { console.log("ncm_skip: " + id + " cloud(cache) -> 保留原响应"); } catch (e) {}
+    return cb(null);
+  }
+  // 5 分钟内解析过的同档位结果：直接复用，0 请求
+  var hit = urlCacheGet(id, start);
+  if (hit) {
+    try { console.log("ncm_cache: " + id + " " + hit.s + " rank=" + hit.r); } catch (e) {}
+    return cb({ url: hit.u, tier: tierByRank(hit.r), source: hit.s, ms: 0 });
+  }
+  var deadline = Date.now() + 8000; // 单首歌最长解析时间：8s（Loon 脚本 timeout=30s）
+  var state = { dl: deadline };     // 各源请求的实际超时由 tmo() 按剩余预算截断，最坏 ~8.3s 收尾
+  var order = srcOrder();
+  if (!order.length) { logTrace(order, [], null); return cb(null); }
+  var r = start;
+  var trace = [];
+  var partial = {}; // 某音源只给到更低档位时的缓存，等降档到该档再直接用
+  var finished = false;
+  var cloudChecked = false, cloudPending = false, isCloud = false, attempted = 0;
+  var missAt = {};  // 某音源在高档位「没这首歌」后，更低的无损/环绕档位不再重复问（省 5 次请求）
+
+  function bestPartial() {
+    var best = null;
+    for (var k in partial) {
+      if (!best || partial[k].tier.rank > best.tier.rank) best = partial[k];
+    }
+    return best;
+  }
+  function finish(res) {
+    if (finished) return; finished = true;
+    if (!res) {
+      try { console.log("ncm_skip: " + id + (isCloud ? " cloud" : " no-source") + " -> 保留原响应"); } catch (e) {}
+    } else {
+      urlCachePut(id, start, res);
+    }
+    saveStats();
+    logTrace(order, trace, res);
+    cb(res || null);
+  }
+  // 云盘歌检查：第一次请求发出之后、准备发下一个请求之前查一次歌曲信息（结果 30 天缓存）
+  function checkCloud(done) {
+    if (cloudChecked) return done();
+    cloudChecked = true;
+    cloudPending = true;
+    getMeta(id, function (meta) {
+      cloudPending = false;
+      isCloud = !!(meta && meta.cloud);
+      if (isCloud) trace.push("cloud:skip");
+      done();
+    }, tmo(state, 3000));
+  }
+  // 当前档位的候选源（按排位顺序，过滤掉本档位不可能命中的源）
+  function buildCands(tier) {
+    var cands = [];
+    for (var i = 0; i < order.length; i++) {
+      var s = order[i];
+      if (tier.rank > (SRC_DEF[s].maxRank || 8)) continue;
+      if (partial[s] && partial[s].tier.rank < tier.rank) { trace.push(s + ":" + tier.name + ":skip"); continue; }
+      if (DOWN[s]) { trace.push(s + ":" + tier.name + ":skip"); continue; }
+      if (missAt[s] && tier.rank < missAt[s]) { trace.push(s + ":" + tier.name + ":skip"); continue; }
+      cands.push(s);
+    }
+    return cands;
+  }
+  // 在某个档位上跑「对冲并发」：先发候选 0；若它 900ms 还没回且候选 1 健康，就并行发候选 1；
+  // 任一候选返回该档位有效结果立即收尾；全部候选都结束则进入下一档。同时在跑的请求最多 2 个。
+  function runTier(tier, onDone) {
+    var cands = buildCands(tier);
+    var idx = 0, pending = 0, tierDone = false;
+    function endTier() {
+      if (tierDone || finished) return;
+      tierDone = true;
+      onDone();
+    }
+    function launch() {
+      if (finished || tierDone || cloudPending) return;
+      if (pending >= 2) return;
+      // 剩余预算不足 300ms 就不再发新请求（发了也来不及回），等已在跑的结束直接收尾
+      if (deadline - Date.now() < 300) { if (pending === 0) endTier(); return; }
+      if (idx >= cands.length) { if (pending === 0) endTier(); return; }
+      if (attempted >= 1 && !cloudChecked) {
+        return checkCloud(function () {
+          if (isCloud) return finish(null);
+          launch();
+        });
+      }
+      var src = cands[idx++];
+      attempted++;
+      pending++;
       var settled = false;
-      var timer = setTimeout(function () { if (!settled) { settled = true; callback(new Error("timeout")); } }, 5000);
-      var opts = { url: url, headers: headers, timeout: 5000 };
-      if (body !== undefined) opts.body = body;
-      var fn = $httpClient[method.toLowerCase()] || $httpClient.get;
-      fn(opts, function (err, resp, data) {
-        if (settled) return; settled = true;
-        try { clearTimeout(timer); } catch (e) {}
-        if (err) return callback(err instanceof Error ? err : new Error(String(err)));
-        callback(null, { statusCode: (resp && (resp.status || resp.statusCode)) || 200, headers: (resp && resp.headers) || {}, body: data, url: url });
+      var hedge = setTimeout(function () {
+        if (settled || finished || pending >= 2) return;
+        // 下一源近期反复网络故障（分数 > 1500）时不对冲
+        if (idx < cands.length && srcScore(cands[idx]) <= HEDGE_MAX_SCORE) {
+          trace.push(src + ":" + tier.name + ":hedge");
+          launch();
+        }
+      }, HEDGE_MS);
+      callSrc(src, id, tier, state, function (res, ms, netErr, bad) {
+        if (settled) return;
+        settled = true;
+        try { clearTimeout(hedge); } catch (e) {}
+        pending--;
+        if (finished) return;
+        if (res && res.tier.rank >= tier.rank) {
+          trace.push(src + ":" + tier.name + ":" + ms + "ms✓");
+          return finish(res);
+        }
+        if (res) {
+          trace.push(src + ":" + tier.name + ":" + ms + "ms↓" + res.tier.name);
+          if (!partial[src] || partial[src].tier.rank < res.tier.rank) partial[src] = res;
+        } else {
+          trace.push(src + ":" + tier.name + ":" + ms + "ms✗");
+          if (netErr) DOWN[src] = true; else if (!bad) missAt[src] = Math.max(missAt[src] || 0, tier.rank);
+        }
+        // 该请求失败/降档：空出的并发位立刻补发下一个候选；都结束就换下一档
+        launch();
       });
     }
-  };
-  try { (new Function(LX_CODE))(); } catch (e) { console.log("ncm_wy lx load err: " + e); }
+    launch();
+  }
+  (function next() {
+    if (finished) return;
+    if (r < 1 || Date.now() > deadline) {
+      // 档位用尽或超时：已拿到的最高档位（partial）也比退回原响应强
+      return finish(bestPartial());
+    }
+    var tier = tierByRank(r);
+    // 之前某源在这个档位给过结果（降档缓存）：直接命中
+    for (var k = 0; k < order.length; k++) {
+      var s = order[k];
+      if (partial[s] && partial[s].tier.rank === tier.rank) {
+        trace.push(s + ":" + tier.name + ":cache✓");
+        return finish(partial[s]);
+      }
+    }
+    runTier(tier, function () { r--; next(); });
+  })();
 }
 
-function resolveWy(id, cb) {
-  var h = lxHandlers.request;
-  if (!h) return cb(null);
-  var sid = String(id);
-  var info = { songmid: sid, id: sid, hash: sid, songId: sid };
-  var p;
-  try { p = h({ source: "wy", action: "musicUrl", info: { type: currentQuality(), musicInfo: info } }); }
-  catch (e) { return cb(null); }
-  Promise.resolve(p).then(function (u) { cb(typeof u === "string" && /^https?:\/\//.test(u) ? u : null); }).catch(function (e) { console.log("ncm_wy fail " + sid + ": " + (e && e.message ? e.message : e)); cb(null); });
-}
-
-// 灰色歌曲原响应 time=0，取一次网易云自己的歌曲详情补时长（只走网易云接口）
+// ---------------- 响应改写 ----------------
 function fillDuration(it, wasTrial, cb) {
   if (!wasTrial && it.time && it.time > 0) return cb();
-  httpGet("https://music.163.com/api/song/detail/?ids=%5B" + it.id + "%5D", { "User-Agent": "Mozilla/5.0", "Referer": "https://music.163.com/" }, 5000, function (err, data) {
-    if (!err) {
-      try { var s = JSON.parse(data).songs[0]; if (s && s.duration) it.time = s.duration; } catch (e) {}
-    }
+  getMeta(it.id, function (meta) {
+    if (meta && meta.duration) it.time = meta.duration;
     cb();
   });
 }
 
-function patchItem(it, url) {
+function patchItem(it, res) {
+  var url = res.url;
   var isFlac = /\.flac(\?|$)/i.test(url);
-  var q = currentQuality();
-  var meta = QUALITY_META[q] || QUALITY_META[DEFAULT_QUALITY];
+  var tier = res.tier || tierByRank(2);
+  var br, level, type;
+  if (isFlac) {
+    type = "flac";
+    if (tier.rank >= 3) { br = tier.br; level = tier.level; }
+    else { br = 999000; level = "lossless"; }
+  } else {
+    type = "mp3";
+    if (tier.rank <= 1) { br = 128000; level = "standard"; }
+    else { br = 320000; level = "exhigh"; }
+  }
   it.url = url;
   it.code = 200;
   it.size = 0;
   it.md5 = fakeMd5(String(it.id));
-  if (isFlac) {
-    it.br = meta.br;
-    it.type = "flac";
-    it.encodeType = "flac";
-    it.level = meta.level;
-  } else {
-    it.br = (q === "128k") ? 128000 : 320000;
-    it.type = "mp3";
-    it.encodeType = "mp3";
-    it.level = (q === "128k") ? "standard" : "exhigh";
-  }
+  it.br = br;
+  it.type = type;
+  it.encodeType = type;
+  it.level = level;
   it.fee = 0;
   it.payed = 0;
   it.canExtend = false;
@@ -189,22 +715,33 @@ function patchItem(it, url) {
 function processJson(json, cb) {
   var data = json && json.data;
   if (!Array.isArray(data) || !data.length) return cb(false);
-  var pending = data.length, changed = false;
-  data.forEach(function (it) {
-    if (!it || it.id === undefined) { if (--pending === 0) cb(changed); return; }
-    // 无版权灰歌（code 404 且无 url）wy 源也解析不了，直接放行避免等待
-    if (!it.url && it.code === 404) { if (--pending === 0) cb(changed); return; }
-    var wasTrial = !!(it.freeTrialInfo);
-    resolveWy(it.id, function (url) {
-      if (!url) { if (--pending === 0) cb(changed); return; }
-      patchItem(it, url);
-      fillDuration(it, wasTrial, function () {
-        changed = true;
-        console.log("ncm_wy: " + it.id + " -> " + url.slice(0, 60));
-        if (--pending === 0) cb(changed);
-      });
-    });
-  });
+  var items = [];
+  for (var i = 0; i < data.length; i++) if (data[i] && data[i].id !== undefined) items.push(data[i]);
+  if (!items.length) return cb(false);
+  var pending = items.length, changed = false, idx = 0, running = 0, CONC = 2;
+  function doneOne() { if (--pending === 0) cb(changed); }
+  function pump() {
+    while (running < CONC && idx < items.length) {
+      var it = items[idx++];
+      running++;
+      (function (it) {
+        var wasTrial = !!(it.freeTrialInfo);
+        resolveBest(it.id, function (res) {
+          running--;
+          if (!res) { doneOne(); pump(); return; }
+          patchItem(it, res);
+          fillDuration(it, wasTrial, function () {
+            changed = true;
+            console.log("ncm_src: " + it.id + " " + res.source + " " + res.tier.name + " " + res.ms + "ms -> " + res.url.slice(0, 60));
+            doneOne();
+            pump();
+          });
+        });
+      })(it);
+    }
+  }
+  // 一次响应里多首歌时最多同时解析 2 首，避免一口气发出几十个解析请求耗电发热
+  pump();
 }
 
 function decodeBody(body) {
@@ -244,5 +781,4 @@ function main() {
   });
 }
 
-setupLx();
 main();
